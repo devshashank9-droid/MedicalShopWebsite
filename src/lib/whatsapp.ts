@@ -47,6 +47,59 @@ export function getSymptomInquiryUrl(params: {
   return `https://wa.me/${cleanNumber}?text=${encodeURIComponent(message)}`;
 }
 
+async function compressImageIfNeeded(file: File): Promise<Blob | File> {
+  if (!file.type.startsWith("image/") || file.size <= 350 * 1024) {
+    return file;
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const maxDimension = 1400;
+      let { width, height } = img;
+
+      if (width > maxDimension || height > maxDimension) {
+        if (width > height) {
+          height = Math.round((height * maxDimension) / width);
+          width = maxDimension;
+        } else {
+          width = Math.round((width * maxDimension) / height);
+          height = maxDimension;
+        }
+      }
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+
+      if (!ctx) {
+        resolve(file);
+        return;
+      }
+
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob(
+        (blob) => {
+          resolve(blob || file);
+        },
+        "image/jpeg",
+        0.8,
+      );
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+
+    img.src = objectUrl;
+  });
+}
+
 async function uploadPrescriptionToCloudinary(
   file: File,
 ): Promise<string | null> {
@@ -56,8 +109,9 @@ async function uploadPrescriptionToCloudinary(
   if (!cloudName || !uploadPreset) return null;
 
   try {
+    const optimizedFile = await compressImageIfNeeded(file);
     const formData = new FormData();
-    formData.append("file", file);
+    formData.append("file", optimizedFile, file.name);
     formData.append("upload_preset", uploadPreset);
 
     const response = await fetch(
@@ -110,6 +164,6 @@ export async function shareOrOpenWhatsAppPrescription(params: {
     message,
   )}`;
 
-  window.open(waUrl, "_blank", "noopener,noreferrer");
+  window.location.href = waUrl;
   return prescriptionUrl ? "uploaded_link" : "opened_link";
 }
