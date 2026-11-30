@@ -47,43 +47,69 @@ export function getSymptomInquiryUrl(params: {
   return `https://wa.me/${cleanNumber}?text=${encodeURIComponent(message)}`;
 }
 
+async function uploadPrescriptionToCloudinary(
+  file: File,
+): Promise<string | null> {
+  const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+  const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+
+  if (!cloudName || !uploadPreset) return null;
+
+  try {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("upload_preset", uploadPreset);
+
+    const response = await fetch(
+      `https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`,
+      {
+        method: "POST",
+        body: formData,
+      },
+    );
+
+    if (!response.ok) return null;
+    const data = await response.json();
+    return data.secure_url || null;
+  } catch (err) {
+    console.error("Cloudinary upload failed:", err);
+    return null;
+  }
+}
+
 export async function shareOrOpenWhatsAppPrescription(params: {
   customerName: string;
   villageOrAddress: string;
   notes?: string;
   file?: File | null;
-}): Promise<"shared" | "opened_link"> {
+}): Promise<"uploaded_link" | "opened_link"> {
   const cleanNumber = PHARMACY_CONFIG.whatsappNumber.replace(/\D/g, "");
+  const formattedNumber =
+    cleanNumber.length === 10 ? `91${cleanNumber}` : cleanNumber;
+
+  let prescriptionUrl: string | null = null;
+  if (params.file) {
+    prescriptionUrl = await uploadPrescriptionToCloudinary(params.file);
+  }
 
   const message = [
     `*Prescription Order - ${PHARMACY_CONFIG.name}*`,
     `• *Name:* ${params.customerName || "Customer"}`,
     `• *Village / Address:* ${params.villageOrAddress || "Patepur area"}`,
     params.notes ? `• *Medicine / Notes:* ${params.notes}` : "",
-    !params.file ? `• _(Attaching prescription photo in chat)_` : "",
+    prescriptionUrl
+      ? `• *Prescription Photo:* ${prescriptionUrl}`
+      : params.file
+        ? `• _(Attaching prescription file "${params.file.name}" in chat)_`
+        : `• _(Attaching prescription photo in chat)_`,
   ]
     .filter(Boolean)
     .join("\n");
 
-  if (
-    params.file &&
-    typeof navigator !== "undefined" &&
-    navigator.canShare &&
-    navigator.canShare({ files: [params.file] })
-  ) {
-    try {
-      await navigator.share({
-        title: `Prescription for ${PHARMACY_CONFIG.name}`,
-        text: message,
-        files: [params.file],
-      });
-      return "shared";
-    } catch {
-      // User dismissed native share sheet; fall back to standard WhatsApp link
-    }
-  }
+  const waUrl = `https://wa.me/${formattedNumber}?text=${encodeURIComponent(
+    message,
+  )}`;
 
-  const waUrl = `https://wa.me/${cleanNumber}?text=${encodeURIComponent(message)}`;
   window.open(waUrl, "_blank", "noopener,noreferrer");
-  return "opened_link";
+  return prescriptionUrl ? "uploaded_link" : "opened_link";
 }

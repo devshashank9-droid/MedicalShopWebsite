@@ -5,6 +5,7 @@ import {
   setLogLevel,
   Firestore,
 } from "firebase/firestore";
+import { getStorage, FirebaseStorage } from "firebase/storage";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -22,6 +23,7 @@ export const isFirebaseConfigured = Boolean(
 );
 
 let db: Firestore | null = null;
+let storage: FirebaseStorage | null = null;
 
 if (isFirebaseConfigured) {
   const isNewApp = !getApps().length;
@@ -37,6 +39,10 @@ if (isFirebaseConfigured) {
   } else {
     db = getFirestore(app);
   }
+
+  if (firebaseConfig.storageBucket) {
+    storage = getStorage(app);
+  }
 }
 
-export { db };
+export { db, storage };

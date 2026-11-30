@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   FileText,
   Smartphone,
+  Loader2,
 } from "lucide-react";
 import { PHARMACY_CONFIG } from "@/data/pharmacyData";
 import { shareOrOpenWhatsAppPrescription } from "@/lib/whatsapp";
@@ -22,6 +23,7 @@ export default function PrescriptionSender() {
   const [notes, setNotes] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -44,33 +46,42 @@ export default function PrescriptionSender() {
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    const result = await shareOrOpenWhatsAppPrescription({
-      customerName,
-      villageOrAddress: village,
-      notes,
-      file,
-    });
+    if (isUploading) return;
 
-    if (result === "opened_link" && file) {
-      setStatusFeedback(
-        lang === "hi"
-          ? "व्हाट्सएप खुल गया है! कृपया अपनी चुनी हुई पर्चे की फोटो भेजने के लिए व्हाट्सएप में पिन (📎) आइकन दबाएं।"
-          : "WhatsApp opened! Please tap the attachment (📎) icon in WhatsApp to attach your selected prescription photo."
-      );
-    } else if (result === "shared") {
-      setStatusFeedback(
-        lang === "hi"
-          ? "पर्चा शेयर हो गया! व्हाट्सएप में काजल मेडिकल हॉल चुनें।"
-          : "Prescription shared! Select Kajal Medical Hall in WhatsApp."
-      );
+    setIsUploading(true);
+    setStatusFeedback(null);
+
+    try {
+      const result = await shareOrOpenWhatsAppPrescription({
+        customerName,
+        villageOrAddress: village,
+        notes,
+        file,
+      });
+
+      if (result === "uploaded_link") {
+        setStatusFeedback(
+          lang === "hi"
+            ? "पर्चे की फोटो अपलोड हो गई है और व्हाट्सएप संदेश में जुड़ गई है! बस व्हाट्सएप में Send दबाएं।"
+            : "Prescription photo uploaded and attached as a link in your WhatsApp message! Just tap Send in WhatsApp."
+        );
+      } else if (result === "opened_link" && file) {
+        setStatusFeedback(
+          lang === "hi"
+            ? "व्हाट्सएप खुल गया है! कृपया अपनी चुनी हुई पर्चे की फोटो भेजने के लिए व्हाट्सएप में पिन (📎) आइकन दबाएं।"
+            : "WhatsApp opened! Please tap the attachment (📎) icon in WhatsApp to attach your selected prescription photo."
+        );
+      }
+    } finally {
+      setIsUploading(false);
     }
   };
 
   return (
     <section
-  id="send-prescription"
-  className="border-y border-emerald-100 bg-white/60 py-14 transition-colors dark:border-slate-800 dark:bg-slate-950/60 sm:py-20"
->
+      id="send-prescription"
+      className="border-y border-emerald-100 bg-white/60 py-14 transition-colors dark:border-slate-800 dark:bg-slate-950/60 sm:py-20"
+    >
       <div className="mx-auto max-w-5xl px-4 sm:px-6">
         <div className="grid items-center gap-8 rounded-3xl border border-emerald-200/80 bg-emerald-50/60 p-6 shadow-lg dark:border-slate-800 dark:bg-slate-900 sm:p-10 lg:grid-cols-12">
           {/* Left Side: 3-Step Visual Guide */}
@@ -96,7 +107,7 @@ export default function PrescriptionSender() {
                 </>
               ) : (
                 <>
-                  Don&apos;t worry about hard-to-read doctor handwriting. Snap a
+                  Don't worry about hard-to-read doctor handwriting. Snap a
                   clear photo of your prescription or medicine strip and send it
                   directly to{" "}
                   <strong className="text-slate-900 dark:text-white">
@@ -253,7 +264,8 @@ export default function PrescriptionSender() {
                     <button
                       type="button"
                       onClick={handleRemoveFile}
-                      className="rounded-xl bg-white p-2 text-slate-500 shadow-sm transition hover:text-rose-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:text-rose-400"
+                      disabled={isUploading}
+                      className="rounded-xl bg-white p-2 text-slate-500 shadow-sm transition hover:text-rose-600 disabled:opacity-50 dark:bg-slate-800 dark:text-slate-300 dark:hover:text-rose-400"
                       aria-label="Remove prescription"
                     >
                       <X className="h-4 w-4" />
@@ -318,19 +330,31 @@ export default function PrescriptionSender() {
 
               {/* Submit Button */}
               <motion.button
-                whileHover={{ scale: 1.01 }}
-                whileTap={{ scale: 0.98 }}
+                whileHover={{ scale: isUploading ? 1 : 1.01 }}
+                whileTap={{ scale: isUploading ? 1 : 0.98 }}
                 type="submit"
-                className="mt-5 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#25D366] px-6 py-3.5 text-sm font-black text-slate-950 shadow-md shadow-emerald-500/20 transition hover:bg-[#20bd5a] sm:text-base"
+                disabled={isUploading}
+                className="mt-5 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#25D366] px-6 py-3.5 text-sm font-black text-slate-950 shadow-md shadow-emerald-500/20 transition hover:bg-[#20bd5a] disabled:cursor-not-allowed disabled:opacity-75 sm:text-base"
               >
-                <Send className="h-5 w-5" />
-                {lang === "hi"
-                  ? "व्हाट्सएप पर पर्चा भेजें"
-                  : "Send Prescription to WhatsApp"}
+                {isUploading ? (
+                  <>
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                    {lang === "hi"
+                      ? "पर्चा अपलोड हो रहा है..."
+                      : "Uploading Prescription..."}
+                  </>
+                ) : (
+                  <>
+                    <Send className="h-5 w-5" />
+                    {lang === "hi"
+                      ? "व्हाट्सएप पर पर्चा भेजें"
+                      : "Send Prescription to WhatsApp"}
+                  </>
+                )}
               </motion.button>
 
               {statusFeedback && (
-                <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-center text-xs font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">
+                <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-center text-xs font-semibold text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-300">
                   {statusFeedback}
                 </p>
               )}
